@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Planejador de Rotas - Metrô & CPTM SP</title>
+<style>
+  body { font-family: Arial, sans-serif; background: #111; color: #fff; margin: 0; padding: 20px; }
+  h1 { color: #ff6600; text-align: center; }
+  select, button { padding: 10px; margin: 10px; font-size: 16px; border-radius: 5px; border: none; }
+  select { background: #222; color: #fff; }
+  button { background: #ff6600; color: #fff; cursor: pointer; }
+  button:hover { background: #e65c00; }
+  .resultado { margin-top: 20px; font-size: 18px; background: #222; padding: 15px; border-radius: 8px; }
+  .step { margin: 8px 0; }
+  .step strong { color: #ff6600; }
+</style>
+</head>
+<body>
+
+<h1>Planejador de Rotas - Metrô & CPTM SP</h1>
+
+<label>Origem:</label>
+<select id="origem"></select>
+
+<label>Destino:</label>
+<select id="destino"></select>
+
+<br>
+<button onclick="calcularRota()">Calcular Rota</button>
+
+<div class="resultado" id="resultado"></div>
+
+<script>
+// =======================
+// LISTA COMPLETA DE ESTAÇÕES
+// =======================
+const linhas = {
+  "Linha 1 - Azul": ["Jabaquara","Conceição","São Judas","Saúde","Praça da Árvore","Santa Cruz",
+                      "Vila Mariana","Ana Rosa","Paraíso","Vergueiro","São Joaquim","Japão-Liberdade",
+                      "Sé","São Bento","Luz","Tiradentes","Armênia","Portuguesa-Tietê","Carandiru",
+                      "Santana","Jardim São Paulo","Parada Inglesa","Tucuruvi"],
+  "Linha 2 - Verde": ["Vila Prudente","Tamanduateí","Sacomã","Alto do Ipiranga","Santos-Imigrantes",
+                       "Chácara Klabin","Ana Rosa","Paraíso","Brigadeiro","Trianon-Masp","Consolação",
+                       "Clínicas","Sumaré","Vila Madalena"],
+  "Linha 3 - Vermelha": ["Corinthians-Itaquera","Artur Alvim","Patriarca","Guilhermina-Esperança","Vila Matilde",
+                         "Penha","Carrão","Tatuapé","Belém","Bresser-Mooca","Brás","Pedro II","Sé",
+                         "Anhangabaú","República","Santa Cecília","Marechal Deodoro","Palmeiras-Barra Funda"],
+  "Linha 4 - Amarela": ["Luz","República","Higienópolis-Mackenzie","Paulista","Fradique Coutinho",
+                         "Faria Lima","Pinheiros","Butantã","São Paulo-Morumbi","Vila Sônia"],
+  "Linha 5 - Lilás": ["Capão Redondo","Campo Limpo","Vila das Belezas","Giovanni Gronchi","Santo Amaro",
+                       "Largo Treze","Adolfo Pinheiro","Alto da Boa Vista","Borba Gato","Brooklin",
+                       "Campo Belo","Eucaliptos","Moema","AACD-Servidor","Hospital São Paulo",
+                       "Santa Cruz","Chácara Klabin"],
+  "Linha 15 - Prata": ["Vila Prudente","Oratório","São Lucas","Camilo Haddad","Vila Tolstói",
+                        "Vila União","Jardim Planalto","Sapopemba","Fazenda da Juta","São Mateus",
+                        "Jardim Colonial"],
+  "Linha 7 - Rubi (CPTM)": ["Luz","Palmeiras-Barra Funda","Água Branca","Lapa","Piqueri","Pirituba",
+                             "Vila Clarice","Perus","Caieiras","Franco da Rocha","Baltazar Fidélis",
+                             "Francisco Morato","Botujuru","Campo Limpo Paulista","Várzea Paulista","Jundiaí"],
+  "Linha 11 - Coral (CPTM)": ["Luz","Brás","Tatuapé","Corinthians-Itaquera","Dom Bosco","José Bonifácio",
+                               "Guaianases","Antônio Gianetti","Ferraz de Vasconcelos","Poá","Calmon Viana",
+                               "Suzano","Jundiapeba","Brás Cubas","Mogi das Cruzes","Estudantes"]
+};
+
+// =======================
+// MONTANDO O GRAFO
+// =======================
+const grafo = {};
+for (let linha in linhas) {
+  const estacoes = linhas[linha];
+  for (let i = 0; i < estacoes.length; i++) {
+    if (!grafo[estacoes[i]]) grafo[estacoes[i]] = [];
+    if (i > 0) grafo[estacoes[i]].push(estacoes[i - 1]);
+    if (i < estacoes.length - 1) grafo[estacoes[i]].push(estacoes[i + 1]);
+  }
+}
+
+// =======================
+// CRIAR DROPDOWNS
+// =======================
+const todasEstacoes = Object.keys(grafo).sort();
+const origemSel = document.getElementById("origem");
+const destinoSel = document.getElementById("destino");
+todasEstacoes.forEach(est => {
+  origemSel.innerHTML += `<option value="${est}">${est}</option>`;
+  destinoSel.innerHTML += `<option value="${est}">${est}</option>`;
+});
+
+// =======================
+// FUNÇÃO BFS PARA CAMINHO MAIS CURTO
+// =======================
+function bfs(origem, destino) {
+  const fila = [[origem]];
+  const visitados = new Set();
+  while (fila.length > 0) {
+    const caminho = fila.shift();
+    const atual = caminho[caminho.length - 1];
+    if (atual === destino) return caminho;
+    if (!visitados.has(atual)) {
+      visitados.add(atual);
+      for (const vizinho of grafo[atual]) {
+        fila.push([...caminho, vizinho]);
+      }
+    }
+  }
+  return null;
+}
+
+// =======================
+// FUNÇÃO PARA CALCULAR ROTA COM TROCAS DE LINHA
+// =======================
+function calcularRota() {
+  const origem = origemSel.value;
+  const destino = destinoSel.value;
+  const resultadoDiv = document.getElementById("resultado");
+  resultadoDiv.innerHTML = "";
+
+  if (origem === destino) {
+    resultadoDiv.innerHTML = "Você já está na estação de destino!";
+    return;
+  }
+
+  const rota = bfs(origem, destino);
+  if (!rota) {
+    resultadoDiv.innerHTML = "Não foi possível encontrar uma rota.";
+    return;
+  }
+
+  let passoAtual = rota[0];
+  let linhaAtual = null;
+
+  for (let i = 1; i < rota.length; i++) {
+    const proxima = rota[i];
+    const linha = descobrirLinha(passoAtual, proxima);
+
+    if (!linhaAtual) {
+      // Primeira linha
+      linhaAtual = linha;
+      const sentido = descobrirSentido(linhaAtual, passoAtual, proxima);
+      resultadoDiv.innerHTML += `<div class="step">➡️ Embarque em <strong>${passoAtual}</strong> e pegue a <strong>${linhaAtual}</strong> sentido <strong>${sentido}</strong></div>`;
+    } else if (linha !== linhaAtual) {
+      // Troca de linha
+      const sentido = descobrirSentido(linha, passoAtual, proxima);
+      resultadoDiv.innerHTML += `<div class="step">🔄 Troque para a <strong>${linha}</strong> sentido <strong>${sentido}</strong> em <strong>${passoAtual}</strong></div>`;
+      linhaAtual = linha;
+    }
+
+    passoAtual = proxima;
+  }
+
+  resultadoDiv.innerHTML += `<div class="step">✅ Você chegou ao destino: <strong>${destino}</strong></div>`;
+}
+
+// =======================
+// FUNÇÕES AUXILIARES
+// =======================
+function descobrirLinha(est1, est2) {
+  for (let linha in linhas) {
+    const estacoes = linhas[linha];
+    if (estacoes.includes(est1) && estacoes.includes(est2)) return linha;
+  }
+  return null;
+}
+
+function descobrirSentido(linha, est1, est2) {
+  const estacoes = linhas[linha];
+  const i1 = estacoes.indexOf(est1);
+  const i2 = estacoes.indexOf(est2);
+  return i1 < i2 ? estacoes[estacoes.length - 1] : estacoes[0];
+}
+</script>
+
+</body>
+</html>
